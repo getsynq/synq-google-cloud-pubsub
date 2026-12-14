@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 
 	qualityoauth "github.com/getsynq/quality-oauth-go"
 	"github.com/getsynq/synq-google-cloud-pubsub/config"
@@ -198,12 +199,22 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func dial(target qualityoauth.Target, authOpt grpc.DialOption) (*grpc.ClientConn, error) {
-	conn, err := grpc.NewClient(target.Endpoint,
+// userAgent names this build to the API as `<tool>/<version>`, the format of
+// every Coalesce Quality tool. The API counts the builds in use from it.
+func userAgent() string {
+	return toolName + "/" + strings.TrimPrefix(version, "v")
+}
+
+// dial opens the connection to the API. extra is applied last, so a test can
+// replace the transport.
+func dial(target qualityoauth.Target, authOpt grpc.DialOption, extra ...grpc.DialOption) (*grpc.ClientConn, error) {
+	opts := []grpc.DialOption{
 		grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{})),
 		authOpt,
 		grpc.WithAuthority(target.Host),
-	)
+		grpc.WithUserAgent(userAgent()),
+	}
+	conn, err := grpc.NewClient(target.Endpoint, append(opts, extra...)...)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to the Coalesce Quality API at %s: %w", target.Endpoint, err)
 	}
